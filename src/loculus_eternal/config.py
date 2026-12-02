@@ -103,6 +103,8 @@ ARCHIVE_URLS = {
 # on the command line: for each chain, every source that needs neither a key nor a node of
 # the reader's own, roughly fastest first. Every byte from any of them is checked against the
 # contract, so this list is a convenience and nothing in it is trusted. Surveyed 2026-10-13.
+# Asked again on 2026-12-01 for a mainnet blob two months old: Pinax, Blockscout and Blobscan
+# returned it, and the Greenfield Blob Hub answered HTTP 503 to every request.
 PUBLIC_SOURCES: dict[int, list[dict]] = {
     1: [
         {"type": "beacon", "endpoints": ["https://ethereum-beacon-api.publicnode.com"]},  # the last 18 days only
