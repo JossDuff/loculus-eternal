@@ -1,6 +1,6 @@
 # The `LoculusEternal` contract
 
-**Status: draft, frozen after the Sepolia campaign.** Source: `contracts/src/LoculusEternal.sol`.
+**Status: frozen.** Source: `contracts/src/LoculusEternal.sol`.
 Solidity 0.8.30, EVM version Prague, optimizer on, no metadata hash in the bytecode so that
 the deployed code is reproducible from the source alone.
 
@@ -16,7 +16,7 @@ code at that address matches a build of this source.
 | `publisher` | `address` | The only account that may append. Rotatable by itself. |
 | `blobCount` | `uint64` | Blobs ever published; also the sequence number the next blob gets. |
 | `head` | `bytes32` | Hash chain over every versioned hash in order: `head = keccak256(head ‖ versionedHash)` per blob, starting from zero. |
-| `appPointer` | `string` | The publisher's claim of the current IPFS snapshot: its CID, whole, as a reader would paste it into a gateway. Empty until the first batch is committed. Never interpreted on-chain. |
+| `appPointer` | `string` | The publisher's claim of where an IPFS snapshot of the dataset lives: its CID, whole, as a reader would paste it into a gateway. Empty until a batch end stores one. IPFS is optional for the publisher, so it may stay empty, or name the snapshot of an earlier batch. Never interpreted on-chain. |
 | `successor` | `address` | Write-once breadcrumb to a replacement deployment. |
 
 ## Functions
@@ -81,7 +81,8 @@ This works even if the node no longer serves old event logs, which is why `head`
 
 ## Finding the snapshot
 
-`appPointer()` returns the current snapshot's CID as a string, so one `eth_call` is all a
+`appPointer()` returns the snapshot's CID as a string, or an empty string when the publisher
+has stored none, so one `eth_call` is all a
 reader needs to locate the IPFS copy: no page, no announcement, no derivation rule. It is
 stored as a dynamic string, so unlike `blobCount` and `head` it is not readable from a
 fixed storage slot; any ABI-aware tool decodes it, for example
@@ -122,12 +123,5 @@ command's gas headroom is sized for that case. Blob gas is separate and is 131,0
 blob. Storing the CID whole rather than a 32-byte digest costs two more storage slots:
 about 3,500 more gas per batch end in steady state and about 44,000 more the first time,
 cents at any plausible price.
-
-## Open item
-
-A donation pot (an address whose ETH can only ever pay for uploads) was requested and is
-deferred. Because this contract is immutable, adding one later means a separate contract,
-which cannot refund inside `publish`. See the plan file for the requirement and the proposed
-design.
 
 Behaviour IDs for the contract are `C1`–`C14` in `docs/test-plan.md`.

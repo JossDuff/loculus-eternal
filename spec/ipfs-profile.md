@@ -1,6 +1,6 @@
 # IPFS profile
 
-**Status: normative draft, frozen after the Sepolia campaign.** Implementation in
+**Status: normative and frozen.** Implementation in
 `src/loculus_eternal/ipfs.py`.
 
 IPFS keeps a file for as long as at least one node pins it, and addresses it by a content
@@ -26,7 +26,7 @@ compare with the versioned hash on the chain. The CID only locates it.
 
 ## The snapshot
 
-After every batch the publisher adds one UnixFS **directory** with these parameters, which
+With every batch, a publisher that uses IPFS adds one UnixFS **directory** with these parameters, which
 are Kubo's `ipfs add` flags:
 
 ```
@@ -54,12 +54,14 @@ plain files (gigabytes), so that pinners carry little per upload.
 
 ## The on-chain pointer
 
-The contract's `appPointer` is the snapshot's CID itself, as the base32 CIDv1 string Kubo
-prints and a gateway accepts (`bafybei…`). It is written by the batch-end transaction, so it
-always names the snapshot of the batch that transaction completed, and it is empty until the
-first batch is committed. A reader obtains it with one call to the contract and needs
-nothing from anywhere else to find the snapshot; a stale CID cannot be configured, because
-no CID is configured.
+The contract's `appPointer` is a snapshot's CID itself, as the base32 CIDv1 string Kubo
+prints and a gateway accepts (`bafybei…`). It is written by the batch-end transaction. IPFS
+is optional for the publisher, so the pointer is one of three things: empty, while no batch
+has been published with a snapshot; the CID of the latest batch's snapshot; or the CID of an
+earlier batch's snapshot, because a batch published without one (no IPFS node configured, or
+none that took it) carries forward the pointer it found. A reader obtains it with one call
+to the contract and needs nothing from anywhere else to find the snapshot; a stale CID
+cannot be configured, because no CID is configured.
 
 The pointer is a claim, not a proof: the contract stores whatever string the publisher
 sends. What makes the snapshot trustworthy is its content, checked against the chain: the
@@ -67,6 +69,11 @@ manifest's blob list must reproduce `head`, and every blob object must verify ag
 versioned hash. The CID only locates the snapshot. Storing the CID whole rather than a
 digest of it costs a few storage slots per batch end and keeps the contract legible on its
 own: a future reader with the address and an Ethereum node has everything.
+
+The snapshot of an earlier batch fails the first of those checks: its blob list is shorter
+than the chain's and does not reproduce `head`, so it cannot supply the blob list. The blob
+objects it names are still good for the blobs it lists, each verified against its versioned
+hash, when the list comes from elsewhere.
 
 ## Recovering from IPFS alone
 
@@ -80,6 +87,10 @@ own: a future reader with the address and an Ethereum node has everything.
 4. Decode. The `.ndjson.zst` files are a shortcut: decompress and compare their SHA-256 with
    the stream's own cumulative digests before trusting them.
 
+This needs the pointer to name the snapshot of the latest batch. With an empty pointer there
+is nothing on IPFS to start from, and with an earlier batch's snapshot the blob list has to
+come from another source.
+
 The recovery command does this when an `ipfs` source is configured and `ipfs` is among its
 manifest sources; it reads the CID from the contract at the start of every run.
 Every read it makes through a Kubo node carries a sixty-second deadline on the node's side,
@@ -90,8 +101,9 @@ next source is tried, instead of a lost object stalling the recovery for minutes
 
 Pinning targets are configuration in the upload command's `[ipfs]` section: every listed
 Kubo endpoint receives every blob object a reader needs and the snapshot. Each blob object
-carries its own pin and is never unpinned; before each batch the upload command adds again
-any earlier blob object a reader needs that the endpoint no longer pins. The dead blobs of
+carries its own pin and is never unpinned; before each batch the upload command adds
+any earlier blob object a reader needs that the endpoint does not pin, which is also how an
+endpoint added after earlier batches receives them. The dead blobs of
 an abandoned upload are not pinned, except blob 0, which holds the stream header and stays
 pinned even when the first attempt at batch 0 is abandoned. Snapshots are kept one at a time: once the batch whose pointer
 names a new snapshot is final, the upload command unpins the previous snapshot on every

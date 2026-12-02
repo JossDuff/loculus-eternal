@@ -1,6 +1,6 @@
 # Container specification
 
-**Status: normative draft, container version 1.0. Frozen after the Sepolia campaign.** Once
+**Status: normative and frozen, container version 1.0.** Once
 the first byte is published on mainnet this format can be extended (a new minor version may
 add record types) but never changed (a decoder for 1.0 must read every 1.x stream correctly,
 ignoring what it does not know). Every component of Loculus Eternal is tested against the
