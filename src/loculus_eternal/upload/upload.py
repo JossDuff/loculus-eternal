@@ -153,8 +153,10 @@ class Uploader:
             client.check_complete(feed, st.total)
             gone, back = find_changes(st, published.get(organism, {}), withdrawn.get(organism, {}))
             days = self.cfg.backend.min_age_days
+            # Every released entry that is left out is counted under its reason, so the
+            # numbers add up to the feed: not open yet, or open but submitted too recently.
             self.log(
-                f"[{k}/{n}] {organism}: done. {st.total:,} released, {st.open:,} open, "
+                f"[{k}/{n}] {organism}: done. {st.total:,} released, {st.restricted:,} not yet open (restricted data use terms), {st.open:,} open, "
                 + (f"{st.held_back:,} held back (submitted less than {days} days ago), " if days else "")
                 + f"{st.already_published:,} already published, {st.new:,} new"
                 + (f", {len(gone):,} to withdraw (published, not in this copy)" if gone else "")
@@ -504,6 +506,7 @@ class Uploader:
         what it took afterwards)."""
         days = self.cfg.backend.min_age_days
         entries = f"{batch.entry_count:,} new, {batch.withdrawn_count:,} withdrawn, {batch.reinstated_count:,} reinstated"
+        entries += f"; {sum(s.restricted for s in stats):,} not yet open as their data use terms are restricted"
         if days:
             entries += f"; {sum(s.held_back for s in stats):,} held back as submitted less than {days} days ago"
         blob_bytes = len(batch.blobs) * BLOB_BYTES
@@ -524,6 +527,8 @@ class Uploader:
             f"  withdrawn:    {batch.withdrawn_count:,}  (published, not in this copy)",
             f"  reinstated:   {batch.reinstated_count:,}  (withdrawn, in this copy again)",
         ]
+        # What the copy holds and the batch leaves out, each with its reason.
+        lines.append(f"  not yet open: {sum(s.restricted for s in stats):,}  (restricted data use terms)")
         days = self.cfg.backend.min_age_days
         if days:
             lines.append(f"  held back:    {sum(s.held_back for s in stats):,}  (submitted less than {days} days ago)")

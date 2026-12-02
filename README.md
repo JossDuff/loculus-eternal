@@ -111,6 +111,8 @@ to contract 0x… on chain 11155111.
   new entries:  1,204
   withdrawn:    3  (published, not in this copy)
   reinstated:   0  (withdrawn, in this copy again)
+  not yet open: 212  (restricted data use terms)
+  held back:    96  (submitted less than 90 days ago)
 Continue? (Y/n)
 ```
 
