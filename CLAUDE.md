@@ -4,8 +4,9 @@ Loculus Eternal publishes Pathoplexus's released sequence data into Ethereum blo
 every blob's versioned hash in an immutable contract, mirrors the bytes on IPFS, and ships a
 recovery command that rebuilds the database from the contract address alone. Read
 `loculus-eternal-PLAN.md` for the phase roadmap and the record of decisions. The `docs/`
-folder holds the team's working notes (design, runbook, test plan, campaign reports); it is
-kept on disk and out of git.
+folder holds the team's working notes (design, runbook, test plan, campaign reports). The
+plan file and the `docs/` folder are kept on disk and out of git: neither is public, and
+neither is ever committed.
 
 ## Order of work
 
