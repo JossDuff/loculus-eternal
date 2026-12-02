@@ -446,7 +446,9 @@ def test_U28_a_run_ends_with_a_summary_of_size_cost_and_time(world):
     start, rows = summary(lines, "planned")
     assert lines.index(next(l for l in lines if l.startswith("planned batch 0"))) < start and lines[-1].startswith("RESULT: DRY RUN PASSED")
     assert list(rows) == ["entries", "size", "transactions", "estimated cost", "estimated time"]
-    assert rows["entries"] == "6 new, 0 withdrawn, 0 reinstated"
+    # The entry left out for its terms (zika's PP_3) is counted, in its organism's line and in the summary.
+    assert rows["entries"] == "6 new, 0 withdrawn, 0 reinstated; 1 not yet open as their data use terms are restricted"
+    assert any("zika: done. 3 released, 1 not yet open (restricted data use terms), 2 open, " in l for l in lines)
     b = checked.batch
     assert b["blobs"] == 4 and b["blobBytes"] == 4 * 131_072 and 0 < b["compressedBytes"] < b["uncompressedBytes"]
     assert rows["size"] == f"{human_size(b['uncompressedBytes'])} of records, {human_size(b['compressedBytes'])} compressed, in 4 blob(s) that take 524 kB on chain"
@@ -554,7 +556,7 @@ def test_U24_publish_states_the_batch_and_stops_on_no_before_anything_is_sent(wo
     text = asked[0].splitlines()
     assert text[0] == f"You are publishing a copy of the Loculus database located at {backend.url}"
     assert text[1] == f"to contract {anvil.contract.address} on chain {anvil.chain_id}."
-    assert [line.split("(")[0].split() for line in text[2:]] == [["new", "entries:", "3"], ["withdrawn:", "0"], ["reinstated:", "0"]]
+    assert [line.split("(")[0].split() for line in text[2:]] == [["new", "entries:", "3"], ["withdrawn:", "0"], ["reinstated:", "0"], ["not", "yet", "open:", "1"]]
     # The batch was planned, which is how its numbers are known; nothing of it was sent or kept.
     assert declined.batch["batch"] == 0 and declined.new_entries == 3
     assert anvil.contract.functions.blobCount().call() == 0 and not (up.data_dir / "journal.json").exists()
@@ -579,13 +581,14 @@ def test_U24_confirmation_counts_what_the_batch_adds_withdraws_and_reinstates(wo
     first = uploader(world).run()
     register_in_archive(world, first)
     # This copy lacks one published entry and has one new one.
-    backend.set_lines("zika", [released_line("zika", "PP_2", 1), released_line("zika", "PP_7", 1)])
+    # It also holds one entry whose terms are not open yet, which the batch leaves out.
+    backend.set_lines("zika", [released_line("zika", "PP_2", 1), released_line("zika", "PP_7", 1), released_line("zika", "PP_8", 1, open_terms=False)])
     asked = []
     declined = uploader(world).run(confirm=lambda text: asked.append(text) or False)
     assert declined.outcome == "declined" and declined.withdrawn == {"zika": ["PP_1.1"]}
     counts = {line.split(":")[0].strip(): line.split(":")[1].split("(")[0].strip() for line in asked[0].splitlines()[2:]}
-    assert counts == {"new entries": "1", "withdrawn": "1", "reinstated": "0"}
-    assert "published, not in this copy" in asked[0] and "withdrawn, in this copy again" in asked[0]
+    assert counts == {"new entries": "1", "withdrawn": "1", "reinstated": "0", "not yet open": "1"}
+    assert "published, not in this copy" in asked[0] and "withdrawn, in this copy again" in asked[0] and "restricted data use terms" in asked[0]
     assert anvil.contract.functions.blobCount().call() == first.batch["blobCountAfter"], "a no leaves the record as it was"
     # A yes makes the record follow the copy; going back to the first copy then says so too.
     second = uploader(world).run(confirm=lambda text: True)
@@ -593,7 +596,7 @@ def test_U24_confirmation_counts_what_the_batch_adds_withdraws_and_reinstates(wo
     backend.set_lines("zika", [released_line("zika", "PP_1", 1), released_line("zika", "PP_2", 1)])
     uploader(world).run(confirm=lambda text: asked.append(text) or False)
     counts = {line.split(":")[0].strip(): line.split(":")[1].split("(")[0].strip() for line in asked[-1].splitlines()[2:]}
-    assert counts == {"new entries": "0", "withdrawn": "1", "reinstated": "1"}
+    assert counts == {"new entries": "0", "withdrawn": "1", "reinstated": "1", "not yet open": "0"}
 
 
 def test_U24_interrupted_batch_is_finished_before_anyone_is_asked(world):
@@ -896,12 +899,12 @@ def test_U26_entries_wait_for_the_minimum_age_and_are_published_once_old_enough(
 
     logged = []
     assert Uploader(configuration.load(cfg), log=logged.append, clock=lambda: now).run("dry-run").outcome == "dry-run-ok"
-    assert "  entries         2 new, 0 withdrawn, 0 reinstated; 2 held back as submitted less than 90 days ago" in logged
+    assert "  entries         2 new, 0 withdrawn, 0 reinstated; 0 not yet open as their data use terms are restricted; 2 held back as submitted less than 90 days ago" in logged
     asked = []
     first, recovered = upload(now, asked)
     assert recovered == ["PP_1.1", "PP_2.1"], "exactly ninety days is old enough, eighty-nine is not"
     assert first.sync[0]["held_back"] == 2 and first.sync[0]["new"] == 2
-    assert "held back:    2  (submitted less than 90 days ago)" in asked[0]
+    assert "not yet open: 0  (restricted data use terms)\n  held back:    2  (submitted less than 90 days ago)" in asked[0]
 
     # A day later the next entry has aged in; nothing was lost by waiting.
     second, recovered = upload(now + day)
