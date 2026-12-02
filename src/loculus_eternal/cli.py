@@ -111,12 +111,12 @@ def cmd_recover(args: argparse.Namespace) -> int:
         rc = recovery_config(cfg, args.skip_decode)
     elif args.contract is not None:
         if not args.rpc:
-            raise SystemExit("recover needs an Ethereum RPC endpoint to read the contract through: add --rpc <url> (a public one for mainnet is " + configuration.PUBLIC_RPC_EXAMPLE[1] + ")")
+            raise SystemExit("recover needs an Ethereum RPC endpoint to read the contract through: add --rpc <url>. It has to serve the contract's event logs back to the block it was deployed in, which most keyless public endpoints do not")
         if args.only_given_sources and not args.source:
             raise SystemExit("--only-given-sources leaves out the built-in public archives, so it needs at least one --source to ask instead")
         rc = recovery_config_from_flags(args)
     else:
-        raise SystemExit("recover needs to know which dataset: give the contract address and an RPC, as in\n  loculus-eternal recover 0x… --rpc https://your-ethereum-rpc\nor a config file with --config (see the README)")
+        raise SystemExit("recover needs to know which dataset: give the contract address and an RPC, as in\n  loculus-eternal recover 0x… --rpc " + configuration.RPC_PLACEHOLDER + "\nor a config file with --config (see the README)")
     report = Recovery(rc).run()
     rc.data_dir.mkdir(parents=True, exist_ok=True)
     (rc.data_dir / "run-report.json").write_text(json.dumps(report.to_json(), indent=1))

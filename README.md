@@ -146,7 +146,7 @@ the dataset's contract address, and an Ethereum RPC endpoint:
 ```
 git clone https://github.com/JossDuff/loculus-eternal
 cd loculus-eternal
-uv run loculus-eternal recover 0x… --rpc https://ethereum.publicnode.com
+uv run loculus-eternal recover 0x… --rpc https://your-ethereum-rpc
 ```
 
 - **`0x…`** is the address of the dataset's `LoculusEternal` contract, the one from
@@ -154,9 +154,11 @@ uv run loculus-eternal recover 0x… --rpc https://ethereum.publicnode.com
   copy the whole command from the dataset's [health page](#health-check), which writes it out
   with the address filled in.
 - **`--rpc`** is the one input the result depends on: the contract is read through it, and
-  every blob is checked against what it says. The endpoint above is a public one for Ethereum
-  mainnet; use one you trust. The network is asked from the RPC, so for the Sepolia test
-  network give a Sepolia endpoint, such as `https://ethereum-sepolia-rpc.publicnode.com`.
+  every blob is checked against what it says. Put an endpoint you trust in place of
+  `https://your-ethereum-rpc`. It has to serve the contract's event logs back to the block
+  the contract was deployed in, which most keyless public endpoints do not;
+  [Uploading](#uploading) names some providers. The network is asked from the RPC, so for the
+  Sepolia test network give a Sepolia endpoint.
 
 That is all it needs. The blob bytes are fetched from the public archives the tool knows for
 that network (a beacon node, Pinax, Blockscout, Blobscan, and on mainnet the BNB Greenfield

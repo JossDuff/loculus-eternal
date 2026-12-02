@@ -546,7 +546,9 @@ an Ethereum RPC must come from the reader. The chain is asked from the RPC, and 
 blob archives for mainnet and Sepolia are built into the tool, which costs no trust because
 every byte is checked against the contract. The RPC is never defaulted: it is the one input
 the result depends on, so the reader names it, and the README and the health page show a
-public endpoint as the example. `--source TYPE=URL` adds sources of the reader's own and the
+placeholder where it goes. They named a public endpoint until 2026-12-02, when the keyless
+public ones were found to refuse event logs more than a few days old, which made the
+command as written fail for whoever pasted it. `--source TYPE=URL` adds sources of the reader's own and the
 config file remains for everything else. The health page writes the command out for its own
 dataset. Running the tool straight from the repository without a clone, and publishing it to
 a package index, were considered and left for later.

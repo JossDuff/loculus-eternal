@@ -120,10 +120,14 @@ PUBLIC_SOURCES: dict[int, list[dict]] = {
     ],
 }
 
-# A public Ethereum RPC per chain, shown as the example wherever the recovery command is
-# written out. The command has no default of its own: the RPC is the one input a recovery's
-# result depends on, so the reader names it and can see whom they are trusting.
-PUBLIC_RPC_EXAMPLE = {1: "https://ethereum.publicnode.com", 11155111: "https://ethereum-sepolia-rpc.publicnode.com"}
+# What stands where the RPC goes wherever the recovery command is written out. The command
+# has no default of its own: the RPC is the one input a recovery's result depends on, so the
+# reader names it and can see whom they are trusting. No real endpoint is shown as an
+# example either. A recovery reads the contract's event logs back to the block it was
+# deployed in, and the keyless public endpoints tried on 2026-12-02 refused logs more than a
+# few days old, so a command naming one failed for whoever pasted it. The placeholder is not
+# a name that resolves: pasted unchanged, it is refused at once as an RPC that cannot be used.
+RPC_PLACEHOLDER = "https://your-ethereum-rpc"
 
 
 def source_from_flag(text: str) -> dict:

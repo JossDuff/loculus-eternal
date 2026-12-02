@@ -14,7 +14,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from loculus_eternal.config import PUBLIC_RPC_EXAMPLE, Config
+from loculus_eternal.config import RPC_PLACEHOLDER, Config
 from loculus_eternal.health import HealthCheck, Report, public_url, redact_all, source_endpoints, source_kind
 
 PAGE = Path(__file__).with_name("health_page.html")
@@ -25,11 +25,10 @@ NETWORKS = {1: "Ethereum mainnet", 11155111: "Sepolia testnet"}
 def recover_command(config: Config) -> list[str]:
     """The commands someone pastes to recover this dataset themselves, one to a line: fetch
     the tool, step into it, then the one command naming the contract. The RPC in it is a
-    public one for the chain, never the one this page's operator configured, which may carry
-    an API key. The block the contract was deployed in is included when known, so the
-    reader's run does not scan the whole chain."""
-    rpc = PUBLIC_RPC_EXAMPLE.get(config.chain.chain_id or 0, "https://your-ethereum-rpc")
-    command = f"uv run loculus-eternal recover {config.chain.contract} --rpc {rpc}"
+    placeholder the reader replaces with their own, never the one this page's operator
+    configured, which may carry an API key. The block the contract was deployed in is
+    included when known, so the reader's run does not scan the whole chain."""
+    command = f"uv run loculus-eternal recover {config.chain.contract} --rpc {RPC_PLACEHOLDER}"
     if config.chain.deployment_block:
         command += f" --from-block {config.chain.deployment_block}"
     return [f"git clone {REPOSITORY}", "cd loculus-eternal", command]
