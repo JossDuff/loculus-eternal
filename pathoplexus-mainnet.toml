@@ -14,12 +14,12 @@
 #   $ uv run loculus-eternal recover --config pathoplexus-mainnet.toml
 #   OR
 #   # will put the recovered files in recovered/ 
-#   $ uv run loculus-eternal recover 0x... --rpc https://your-ethereum-rpc 
+#   $ uv run loculus-eternal recover 0xcc6D640Ff1812cEE0178B11bA7B8019cbbDdAd3F --rpc https://your-ethereum-rpc 
 #
 
 [chain]
 rpc_url = "${RPC_URL}"                                  # read from the environment, so no key is written here
-contract = "0x0000000000000000000000000000000000000000" # CHANGE: the address the deployment prints
+contract = "0xcc6D640Ff1812cEE0178B11bA7B8019cbbDdAd3F" # CHANGE: the address the deployment prints
 chain_id = 1                                            # Ethereum mainnet; an RPC for any other network is refused
 max_requests_per_second = 5                             # hosted endpoints meter requests; spaced and retried
 deployment_block = 0                                    # CHANGE: the block the contract was deployed in
