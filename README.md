@@ -138,6 +138,17 @@ Run it whenever you want to update the dataset on Ethereum. With nothing to chan
 
 > The first upload of a dataset could take awhile.  It might take over an hour.
 
+To check what you published, recover it with the same config file. This only reads, so it
+needs no private key:
+
+```
+uv run loculus-eternal recover --config loculus-eternal.toml
+```
+
+It reads the contract through the file's RPC, asks the blob sources listed in the file, and
+writes the dataset to the `out_dir` named under `[recover]`.
+[With a config file](#with-a-config-file) below has the details.
+
 ## Recovering
 
 For anyone to run. No key and no account. You need git, [uv](https://docs.astral.sh/uv/),
@@ -196,6 +207,11 @@ file, `loculus-eternal.toml`, and pass it instead of the address and `--rpc`:
 rpc_url = "https://your-ethereum-rpc"
 contract = "0x…"                  # the dataset's LoculusEternal contract, from whoever deployed it
 chain_id = 1                      # 1 for Ethereum mainnet, 11155111 for the Sepolia test network
+deployment_block = 21000000       # optional: the block the contract was deployed in, which makes reading its history much quicker
+
+[recover]                         # optional
+data_dir = "recovery-data"        # the command's working state
+out_dir = "recovered"             # where the recovered files go
 
 [[sources]]                       # tried in order, add as many as you like
 type = "beacon"                   # a beacon node only holds recent blobs, about 18 days
@@ -226,7 +242,13 @@ endpoints = ["http://127.0.0.1:5001"]
 uv run loculus-eternal recover --config loculus-eternal.toml
 ```
 
-Sources are tried in the order written. Leave the IPFS source out if you have no Kubo node.
+With a config file, only the sources written in it are asked, in the order written. The
+public archives the short form knows are not added, so list every source you want. Leave the
+IPFS source out if you have no Kubo node.
+
+The file takes the place of the contract address, `--rpc` and the flags in the table above;
+the command refuses a mix of the two forms. The config file used for uploading works here as
+it is.
 
 ### What you get
 
