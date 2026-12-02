@@ -19,10 +19,10 @@
 
 [chain]
 rpc_url = "${RPC_URL}"                                  # read from the environment, so no key is written here
-contract = "0xcc6D640Ff1812cEE0178B11bA7B8019cbbDdAd3F" # CHANGE: the address the deployment prints
+contract = "0xcc6D640Ff1812cEE0178B11bA7B8019cbbDdAd3F" # the address the deployment prints
 chain_id = 1                                            # Ethereum mainnet; an RPC for any other network is refused
 max_requests_per_second = 5                             # hosted endpoints meter requests; spaced and retried
-deployment_block = 0                                    # CHANGE: the block the contract was deployed in
+deployment_block = 26545475                                    # the block the contract was deployed in
 
 [backend]
 url = "https://backend.pathoplexus.org" # where the data is fetched from on a publish
