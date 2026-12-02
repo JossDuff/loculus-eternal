@@ -49,6 +49,15 @@ def test_I5_an_endpoint_that_does_not_answer_like_kubo_is_a_failed_endpoint(not_
         call(KuboClient(not_kubo))
 
 
+@pytest.mark.parametrize("url", ["http://kubo-2:50o1", "http://[::1:5001"], ids=["mistyped port", "unclosed bracket"])
+def test_I5_an_endpoint_whose_address_cannot_be_parsed_is_a_failed_endpoint(url):
+    # httpx refuses such an address before any connection, with an exception that is not one
+    # of its HTTP errors. It has to reach the callers as IpfsError like every other failure.
+    with pytest.raises(IpfsError, match="Invalid port") as raised:
+        KuboClient(url).version()
+    assert str(raised.value).startswith(url), "the message names the endpoint that was mistyped"
+
+
 def config_with_ipfs_table(tmp_path, lines: str):
     cfg = tmp_path / "loculus-eternal.toml"
     cfg.write_text(f'[chain]\nrpc_url = "http://127.0.0.1:1"\ncontract = "0x0000000000000000000000000000000000000001"\nchain_id = 31337\nbeacon_genesis_time = 0\n\n[ipfs]\n{lines}\n')

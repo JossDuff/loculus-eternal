@@ -96,9 +96,12 @@ class KuboClient:
         self.client = client or shared_client(timeout)
 
     def _post(self, path: str, params: dict | None = None, files=None, data=None) -> httpx.Response:
+        # An address httpx cannot parse (a mistyped port, an unclosed bracket) raises
+        # InvalidURL, which is not an HTTPError. It is a failed endpoint like one that cannot
+        # be reached: left uncaught it would end a publish over a node that is optional.
         try:
             r = self.client.post(f"{self.api_url}/api/v0/{path}", params=params, files=files, data=data)
-        except httpx.HTTPError as e:
+        except (httpx.HTTPError, httpx.InvalidURL) as e:
             raise IpfsError(f"{self.api_url}: {e}") from e
         if r.status_code != 200:
             raise IpfsError(f"{self.api_url}: {path} returned HTTP {r.status_code}: {r.text[:200]}")
