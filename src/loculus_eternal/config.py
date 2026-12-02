@@ -62,7 +62,6 @@ class UploadConfig:
 class IpfsConfig:
     endpoints: list[str]          # Kubo RPC API URLs that receive every blob object and snapshot
     spec_path: Path               # the container spec to include in the snapshot
-    required: bool                # refuse to publish when no endpoint accepts the snapshot
 
 
 @dataclass
@@ -161,12 +160,14 @@ def _archive_url(s: dict, chain_id: int | None) -> str:
     return url
 
 
-# The keys the [backend] and [upload] tables take. Anything else is refused rather than
-# ignored: these two decide what is published, and a misspelt or misplaced key (the minimum
-# age written under [upload], say) would silently leave its default in force and send out
-# entries that can never be taken back.
+# The keys the [backend], [upload] and [ipfs] tables take. Anything else is refused rather
+# than ignored: the first two decide what is published, and a misspelt or misplaced key (the
+# minimum age written under [upload], say) would silently leave its default in force and send
+# out entries that can never be taken back. A misspelt `endpoints` under [ipfs] would leave
+# the pinning off while its author believed copies were being kept.
 TABLE_KEYS = {
     "backend": {"url", "min_age_days"},
+    "ipfs": {"endpoints", "spec_path"},
     "upload": {"data_dir", "tooling_paths", "max_blob_fee_gwei", "max_priority_fee_gwei", "finality_timeout_seconds", "inclusion_timeout_blocks", "escalation_attempts", "max_in_flight", "max_blobs_per_transaction"},
 }
 
@@ -285,13 +286,17 @@ def load(path: str | Path) -> Config:
         ipfs = None
         if "ipfs" in raw:
             i = raw["ipfs"]
+            if "required" in i:
+                # IPFS is only ever optional, so a publish never waits on it. The key that
+                # once made it a condition is refused rather than ignored: a config that
+                # still says `required = true` must not go on publishing where its author
+                # expected a refusal.
+                raise ConfigError("ipfs.required is no longer configured: IPFS is always optional and a publish never waits on it; remove the key")
+            check_table_keys("ipfs", i)
             ipfs = IpfsConfig(
                 endpoints=list(i.get("endpoints", [])),
                 spec_path=(path.parent / i.get("spec_path", "spec/container-spec.md")),
-                required=bool(i.get("required", False)),
             )
-            if ipfs.required and not ipfs.endpoints:
-                raise ConfigError("[ipfs] required = true needs at least one endpoint")
         r = raw.get("recover", {})
         recover = RecoverSettings(
             data_dir=Path(r.get("data_dir", "recovery-data")),

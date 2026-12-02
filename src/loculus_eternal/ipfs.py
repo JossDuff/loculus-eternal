@@ -104,13 +104,32 @@ class KuboClient:
             raise IpfsError(f"{self.api_url}: {path} returned HTTP {r.status_code}: {r.text[:200]}")
         return r
 
+    def _object(self, r: httpx.Response, path: str) -> dict:
+        """The JSON object an answer carries. An endpoint that says 200 and sends something
+        else (a proxy's page, another service on that port) has failed like any other, and
+        is reported as such: a decoding error would end a publish over a node that is
+        optional."""
+        try:
+            body = r.json()
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            raise IpfsError(f"{self.api_url}: {path} did not answer as a Kubo node does: {r.text[:100]!r}")
+        return body
+
+    def _field(self, r: httpx.Response, path: str, key: str) -> str:
+        body = self._object(r, path)
+        if not isinstance(body.get(key), str):
+            raise IpfsError(f"{self.api_url}: {path} answered without {key!r}: {r.text[:100]!r}")
+        return body[key]
+
     def version(self) -> str:
-        return self._post("version").json()["Version"]
+        return self._field(self._post("version"), "version", "Version")
 
     def block_put(self, data: bytes) -> str:
         """Store one raw block and pin it. Returns the CID, which must match blob_cid(data)."""
         r = self._post("block/put", params={"cid-codec": "raw", "mhtype": "sha2-256", "pin": "true"}, files={"file": ("blob", data)})
-        return r.json()["Key"]
+        return self._field(r, "block/put", "Key")
 
     # A read is given a deadline on the node's side: a block the node must find on the
     # public network either arrives within it or the read fails and the next source is
@@ -133,7 +152,7 @@ class KuboClient:
 
     def pinned_cids(self) -> set[str]:
         """Every CID the node pins, directly or recursively, in one request."""
-        return set(self._post("pin/ls", params={"type": "all"}).json().get("Keys", {}))
+        return set(self._object(self._post("pin/ls", params={"type": "all"}), "pin/ls").get("Keys") or {})
 
     def is_pinned(self, cid: str) -> bool:
         try:
@@ -161,11 +180,14 @@ class KuboClient:
         for line in r.text.splitlines():
             if not line.strip():
                 continue
-            item = json.loads(line)
-            if item.get("Name") == name:
-                root = item["Hash"]
-        if root is None:
-            raise IpfsError("Kubo did not report the directory's CID")
+            try:
+                item = json.loads(line)
+            except ValueError as e:
+                raise IpfsError(f"{self.api_url}: add did not answer as a Kubo node does: {line[:100]!r}") from e
+            if isinstance(item, dict) and item.get("Name") == name:
+                root = item.get("Hash")
+        if not root:
+            raise IpfsError(f"{self.api_url}: Kubo did not report the directory's CID")
         return root
 
 

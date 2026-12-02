@@ -180,12 +180,6 @@ def test_I5_unreachable_ipfs_does_not_block_publishing_and_keeps_the_pointer(wor
     assert second.outcome == "published", second.message
     assert second.ipfs["snapshotCid"] is None and all(e["snapshot"].startswith("error") for e in second.ipfs["endpoints"])
     assert anvil.contract.functions.appPointer().call() == pointer_before
-    world["cfg_path"].write_text(text + "\n")
-    required = text.replace("spec_path", "required = true\nspec_path")
-    world["cfg_path"].write_text(required)
-    world["backend"].add("mpox", released_line("mpox", "PP_10", 1))
-    third = uploader(world).run()
-    assert third.outcome == "refused" and "required" in third.message
 
 
 def test_I6_the_ipfs_source_reads_the_snapshot_the_contract_names_and_nothing_else(world):
@@ -319,12 +313,45 @@ def test_I12_a_needed_blob_object_an_endpoint_lost_is_added_again(world):
     assert all("cid" in entry for entry in parse_manifest(a.cat(f"{second.ipfs['snapshotCid']}/manifest.json"))["blobs"])
 
 
-def test_I10_required_without_endpoints_is_a_configuration_error(world):
-    cfg = world["cfg_path"]
+def test_I14_an_endpoint_added_after_earlier_batches_gets_the_whole_record(world, tmp_path):
+    """IPFS is optional from the first day to the last: a dataset published with no IPFS at
+    all can be given endpoints later, and the next batch brings them every earlier blob
+    object as well as its own, so the copy on IPFS is complete."""
+    from loculus_eternal.store import BlobStore
+
+    anvil = world["anvil"]
     a, b = world["kubo"]
-    cfg.write_text(cfg.read_text().replace(f'endpoints = ["{a.api_url}", "{b.api_url}"]', "endpoints = []\nrequired = true"))
-    with pytest.raises(SystemExit, match="at least one endpoint"):
-        configuration.load(cfg)
+    cfg = world["cfg_path"]
+    with_ipfs = cfg.read_text()
+    table = f'[ipfs]\nendpoints = ["{a.api_url}", "{b.api_url}"]\nspec_path = "docs/container-spec.md"\n'
+    assert table in with_ipfs
+    # Entries no other test publishes, so their blob objects cannot already be on the nodes.
+    world["backend"].set_lines("zika", [released_line("zika", "PP_70", 1), released_line("zika", "PP_71", 1)])
+    cfg.write_text(with_ipfs.replace(table, ""))
+    first = uploader(world).run()
+    assert first.outcome == "published", first.message
+    assert first.ipfs is None and anvil.contract.functions.appPointer().call() == ""
+    with BlobStore(world["tmp"] / "upload-data" / "stream") as store:
+        early = [blob_cid(store.read_blob(seq)) for seq in range(first.batch["blobCountAfter"])]
+    assert early and not any(node.is_pinned(cid) for node in (a, b) for cid in early)
+
+    cfg.write_text(with_ipfs)
+    world["backend"].add("zika", released_line("zika", "PP_70", 2))
+    second = uploader(world).run()
+    assert second.outcome == "published", second.message
+    cid = second.ipfs["snapshotCid"]
+    assert cid and anvil.contract.functions.appPointer().call() == cid, "the first batch end with IPFS sets the pointer"
+    manifest = parse_manifest(a.cat(f"{cid}/manifest.json"))
+    assert [entry["cid"] for entry in manifest["blobs"]][: len(early)] == early
+    assert all(node.is_pinned(entry["cid"]) for node in (a, b) for entry in manifest["blobs"])
+
+    # The copy is complete: a reader with nothing but one of the nodes gets the whole dataset.
+    source = IpfsSource([b.api_url])
+    recovery = Recovery(RecoveryConfig(rpc_url=anvil.url, contract=anvil.contract.address, data_dir=tmp_path / "rec-data", out_dir=tmp_path / "rec-out", sources=[source], manifest_sources=[ManifestSource(ipfs=source)], deployment_block=1, max_requests_per_second=1000, log=lambda s: None))
+    report = recovery.run()
+    assert report.manifest_source == f"IPFS snapshot {cid}" and report.missing == [] and report.decode["allArtifactsMatch"]
+    recovered = (tmp_path / "rec-out" / "zika.ndjson").read_bytes()
+    assert [json.loads(l)["metadata"]["accessionVersion"] for l in recovered.splitlines()] == ["PP_70.1", "PP_70.2", "PP_71.1"]
 
 
 def test_I11_upload_ipfs_source_follows_the_snapshot_the_contract_names(world, tmp_path):
