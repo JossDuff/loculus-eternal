@@ -15,9 +15,10 @@ For the Loculus dataset maintainer. You'll need:
 
 - [uv](https://docs.astral.sh/uv/)
 - for the one-time contract deployment, [Foundry](https://getfoundry.sh/)
-- an Ethereum RPC endpoint (ex: [dRPC](https://drpc.org/chainlist/ethereum-mainnet-rpc), [Alchemy](https://www.alchemy.com/), [Infura](https://www.infura.io/), etc)
+- an Ethereum RPC endpoint (ex: [dRPC](https://drpc.org/chainlist/ethereum-mainnet-rpc), [Alchemy](https://www.alchemy.com/), [Infura](https://www.infura.io/), etc). It has to serve the contract's event logs back to the block it was deployed in, a few thousand blocks per request, and accept blob transactions of about 1.7 MB. Free plans differ on both, and most keyless public endpoints do neither; Infura's free plan does both.
+- optional, for the one-time contract deployment: an [Etherscan](https://etherscan.io/apis) API key, to publish the contract's source there
 - a wallet (ex: [Ambire](https://www.ambire.com/)) that holds some Ether on the network you publish to.  Its private key is the publisher private key below.
-- optional: a [Kubo](https://docs.ipfs.tech/install/command-line/) IPFS node you control, reachable over its RPC API (`http://127.0.0.1:5001` by default). The `upload` then adds and pins every blob and a snapshot of the dataset there as well. Without it the blobs live only where Ethereum and the public archives keep them.
+- optional: a [Kubo](https://docs.ipfs.tech/install/command-line/) IPFS node you control, reachable over its RPC API (`http://127.0.0.1:5001` by default). The `upload` then adds and pins every blob and a snapshot of the dataset there as well. Without it the blobs live only where Ethereum and the public archives keep them. It can be added at any later time: the first batch published after that brings it every earlier blob too.
 
 Start by cloning the repository:
 
@@ -47,6 +48,24 @@ The output names the contract address and the block it was deployed in. Copy bot
 config file in the next step. If the deployment runs out of gas, add `--gas-estimate-multiplier 800`: Foundry's local simulation does not know every network's
 gas schedule.
 
+To have the contract's source verified on Etherscan in the same step, so that anyone can read
+it on the contract's page and call the contract from there, export an Etherscan API key
+before the command and add `--verify` to it:
+
+```
+export ETHERSCAN_API_KEY=…
+```
+
+The deployment stands whether or not the verification goes through. A contract that is
+already deployed can be verified at any time, from `contracts/`, with the publisher address
+it was deployed with:
+
+```
+forge verify-contract 0x…contract… src/LoculusEternal.sol:LoculusEternal \
+  --chain mainnet --watch \
+  --constructor-args "$(cast abi-encode "constructor(address)" 0x…publisher at deployment…)"
+```
+
 ### 2. Upload data (repeatable)
 
 > **Where the data comes from.** `upload` reads it live from the Loculus backend named in
@@ -62,16 +81,21 @@ Copy the example config into the repository directory and fill in the lines mark
 including the contract address and deployment block from the step above:
 
 ```
-cp config/sepolia.example.toml loculus-eternal.toml
+cp config/mainnet.example.toml loculus-eternal.toml
 ```
 
-The example is written for the Sepolia test network. For mainnet, set `chain_id = 1` and give
-the RPC endpoint and every source its mainnet URL; the [recovery config](#recovering) below
-lists them. A source left on its Sepolia URL answers nothing for mainnet blobs.
+That one is for Ethereum mainnet. To try things out on the Sepolia test network first, copy
+`config/sepolia.example.toml` instead. Each example names its own network's blob sources and
+its own data directory. Keep one data directory per contract: the copy of the published
+stream kept in it belongs to that contract alone.
 
-Then, with the publisher private key in the environment:
+Both read the RPC endpoint from the `RPC_URL` environment variable, as a whole URL with any
+key it carries, so that no key is written into the file.
+
+Then, with the RPC URL and the publisher private key in the environment:
 
 ```
+export RPC_URL=https://…                            # your Ethereum RPC endpoint, the whole URL
 export LOCULUS_ETERNAL_PUBLISHER_PRIVATE_KEY=0x…
 uv run loculus-eternal upload --config loculus-eternal.toml --dry-run   # See what would be published, its size, cost and time.  Nothing gets uploaded
 uv run loculus-eternal upload --config loculus-eternal.toml           # publish it
@@ -122,7 +146,7 @@ the dataset's contract address, and an Ethereum RPC endpoint:
 ```
 git clone https://github.com/JossDuff/loculus-eternal
 cd loculus-eternal
-uv run loculus-eternal recover 0x… --rpc https://ethereum.publicnode.com
+uv run loculus-eternal recover 0x… --rpc https://your-ethereum-rpc
 ```
 
 - **`0x…`** is the address of the dataset's `LoculusEternal` contract, the one from
@@ -130,9 +154,11 @@ uv run loculus-eternal recover 0x… --rpc https://ethereum.publicnode.com
   copy the whole command from the dataset's [health page](#health-check), which writes it out
   with the address filled in.
 - **`--rpc`** is the one input the result depends on: the contract is read through it, and
-  every blob is checked against what it says. The endpoint above is a public one for Ethereum
-  mainnet; use one you trust. The network is asked from the RPC, so for the Sepolia test
-  network give a Sepolia endpoint, such as `https://ethereum-sepolia-rpc.publicnode.com`.
+  every blob is checked against what it says. Put an endpoint you trust in place of
+  `https://your-ethereum-rpc`. It has to serve the contract's event logs back to the block
+  the contract was deployed in, which most keyless public endpoints do not;
+  [Uploading](#uploading) names some providers. The network is asked from the RPC, so for the
+  Sepolia test network give a Sepolia endpoint.
 
 That is all it needs. The blob bytes are fetched from the public archives the tool knows for
 that network (a beacon node, Pinax, Blockscout, Blobscan, and on mainnet the BNB Greenfield
@@ -300,7 +326,7 @@ with Foundry's `cast` and the private key in the environment.
   The old wallet loses access at once. Export the new wallet's private key before the next
   upload. This does not help after a theft, since whoever holds the key can hand over first.
 - **Re-point the IPFS snapshot**, with `setAppPointer(string)` and a CID, if the snapshot the
-  contract names was lost and you pinned a new one. Every upload sets it anyway.
+  contract names was lost and you pinned a new one. An upload that pins to IPFS sets it anyway.
 - **Leave a breadcrumb to a replacement contract**, once, ever, with `setSuccessor(address)`.
   The health check reports it. Nothing follows it automatically. The old contract keeps
   serving its data, and `recover` still works against it.

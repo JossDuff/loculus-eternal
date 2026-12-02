@@ -201,8 +201,6 @@ Design notes:
   blobs; reject `expectedFirstSeq != blobCount`.
 - Foundry tests use the `vm.blobhashes` cheatcode to set BLOBHASH values in unit tests, and
   the anvil harness for real type-3 transactions.
-- The donation pot (open question below) would add a `receive()` function and a refund step
-  inside `publish`; nothing else.
 
 ### The container format (`src/loculus_eternal/format/` + `spec/container-spec.md` + `vectors/`)
 
@@ -427,7 +425,7 @@ implementations of the spec would agree byte-for-byte.
 **Contract.** Implement `LoculusEternal`. Foundry unit tests (BLOBHASH cheatcode: append
 order, chain head, zero-blob revert, chunk-count bounds, sequence guard, authorization,
 write-once successor, batch end event). Invariant test: `head` equals the chain over all
-emitted events. Deploy script. Resolve the donation pot question before starting.
+emitted events. Deploy script.
 Deliverable: audited-by-reading, under ~150 lines.
 
 **Anvil harness and KZG.** First verify the toolchain signs post-Fusaka blob transactions.
@@ -461,7 +459,7 @@ and several one-off deltas over a week or two. Run the recovery command from a c
 using only public sources. Record costs, timings, and every operational surprise in
 `docs/testnet-report.md`. Freeze the format, the contract, and the IPFS profile.
 
-**Mainnet genesis and handover.** Resolve hosting first. Deploy. Publish genesis. Set up
+**Mainnet genesis and handover.** Deploy. Publish genesis. Set up
 alerts (publish failures, balance low, IPFS pin failures, a periodic `--dry-run` without the key that reports
 unpublished eligible entries), and the public "how to verify / how to recover" page. Hand the
 runbook to the Pathoplexus team, who operate it from then on.
@@ -473,6 +471,28 @@ Later, if successful: replicate the generic pieces back into `blobsitter`.
 ## Decisions and open questions
 
 Each open item has a default. The agent builds to the default until told otherwise.
+
+**Freeze — DECIDED 2026-12-01: the container format, the contract and the IPFS profile are
+frozen, and the package is version 1.0.0.** The three specs say so in their status lines.
+The tooling records of the mainnet genesis carry this version, so the specs go into the
+permanent record as frozen documents and not as drafts. From here the container format can
+only be extended by a new minor version that a 1.0 reader can ignore, and the contract and
+the IPFS profile do not change at all.
+
+**IPFS is only ever optional — DECIDED 2026-12-01.** Nothing requires IPFS: not a publish,
+not a recovery, not going live. Ethereum and the public blob archives carry the record; IPFS
+is one more place a copy may live when someone chooses to run a node. The mainnet example
+config ships with its `[ipfs]` table commented out. The `required` setting, which could make
+a publish refuse when no endpoint took the snapshot, is removed, and a config that still
+carries it is refused with a message saying so. An endpoint can be added at any later time:
+the first batch published after that brings it every earlier blob object as well as its own.
+The specs were reworded to match before they were frozen: the contract's pointer may be
+empty, or name the snapshot of an earlier batch, and a reader must expect either.
+
+**Mainnet genesis and handover — DECIDED 2026-12-01.** Pathoplexus has confirmed it is ready
+on its side. The author deploys the contract with a key of the author's own as publisher and
+publishes genesis. Then, on a call with the Pathoplexus team, the author hands the publisher
+role to their wallet with `setPublisher` and they run a publish from their own machine.
 
 **Eligibility — DECIDED 2026-09-30: only entries whose data use terms are OPEN at publish
 time.** Restricted entries are published the day they become open (at most one year after
@@ -526,7 +546,9 @@ an Ethereum RPC must come from the reader. The chain is asked from the RPC, and 
 blob archives for mainnet and Sepolia are built into the tool, which costs no trust because
 every byte is checked against the contract. The RPC is never defaulted: it is the one input
 the result depends on, so the reader names it, and the README and the health page show a
-public endpoint as the example. `--source TYPE=URL` adds sources of the reader's own and the
+placeholder where it goes. They named a public endpoint until 2026-12-02, when the keyless
+public ones were found to refuse event logs more than a few days old, which made the
+command as written fail for whoever pasted it. `--source TYPE=URL` adds sources of the reader's own and the
 config file remains for everything else. The health page writes the command out for its own
 dataset. Running the tool straight from the repository without a clone, and publishing it to
 a package index, were considered and left for later.
@@ -662,11 +684,6 @@ an explanation and writes `docs/testnet-report.md` from the outputs.
 months later; Sepolia is already on Glamsterdam. The code must work on both: gas from node
 estimates only, the Fusaka sidecar shape, blobs per transaction as configuration.
 
-**Donations, standing position 2026-10-07.** Anyone can send ETH to the publisher wallet;
-a contract would only add a guarantee that the publisher cannot spend it elsewhere, which is
-a question about trust in the operator rather than a mechanism gap. Revisit if a funder asks
-for that guarantee.
-
 **Health page — DECIDED 2026-10-07.** A local one-page check (`loculus-eternal health`) that
 verifies the record against the chain and the sources without materialising anything, reads
 its inputs from the config file. A full materialisation stays the recovery command's job.
@@ -684,32 +701,24 @@ future reader to know. No configuration carries a CID any more: the upload, reco
 health commands read it from the contract at the start of every run. Redeployed on Sepolia
 for this; the contract is still draft until the campaign ends.
 
-**Hosting — DEFERRED 2026-09-30 to before mainnet genesis.** The upload command is a plain
-CLI with file and environment configuration so it can run anywhere. Likely answer: a
-maintainer's machine or Pathoplexus's existing infrastructure with the key in their secret
-store.
+**Hosting — CLOSED 2026-12-01 by the handover decision.** The upload command is a plain CLI
+with file and environment configuration so it can run anywhere. Genesis is published from
+the author's machine. After the handover the Pathoplexus team runs the command wherever they
+choose, with the publisher key in their own keeping; nothing in this repository depends on
+where.
 
-**Donation pot — DECIDED 2026-10-07: no pot. The contract is deployed as it is for the
-Sepolia campaign and frozen after it.** A pot, if ever wanted, would be a separate contract.
-Earlier record kept below for the reasoning:
-**Donation pot — DEFERRED 2026-10-01: a TODO for a later point; the contract is built
-without it.** Consequence, stated so nobody is surprised later: since `LoculusEternal` is
-immutable, a pot added afterwards must be a separate contract. A separate contract can hold
-donations and pay the publisher, but it cannot refund inside `publish` and so cannot bind
-its ETH to upload gas as tightly as the proposal below would. If that tightness matters,
-the pot has to be in `LoculusEternal` before mainnet genesis.
-Original requirement and proposal, kept for that later decision:
-Requirement from the human: an address anyone can send ETH to whose only purpose is covering
-the gas of uploading; no refund mechanic; the ETH cannot be taken out of the contract for any
-other purpose; contract ETH is used first and the wallet covers any shortfall.
-Constraint: Ethereum always charges gas to the sending EOA at the start of a transaction, and
-blob transactions must come from an EOA, so a contract cannot literally pay first.
-Proposed design (not yet accepted): `LoculusEternal` accepts plain ETH via `receive()`, and
-at the end of `publish` refunds `msg.sender` the call's actual cost, computed in-call as
-execution gas × `min(tx.gasprice, 2 × block.basefee)` plus blobs × 131072 × `block.blobbasefee`,
-capped at the contract balance, atomically in the same transaction. Net effect per upload is
-"pot first, wallet covers the shortfall"; the wallet must still hold the full max fee for the
-duration of the transaction. No withdraw, sweep, or donor-refund function would exist.
+**Donation pot — DROPPED 2026-12-01: there is no pot and none is planned.** The contract is
+frozen without one, and its spec no longer lists the question as open. Anyone who wants to
+fund uploads sends ETH to the publisher wallet. The history, for whoever asks again:
+Pathoplexus asked for an address anyone could send ETH to whose only purpose was paying the
+gas of uploads, with no way to take the ETH out for anything else. It was deferred on
+2026-10-01 and decided against on 2026-10-07. Ethereum charges gas to the account that sends
+a transaction, and a blob transaction must come from an ordinary account, so a contract
+cannot pay first; the closest design was a refund to the publisher inside `publish`, which
+would have had to be in `LoculusEternal` before it was deployed. A pot built now could only
+be a separate contract that pays the publisher, and all it would add over sending to the
+publisher wallet is a guarantee that the publisher cannot spend the ETH elsewhere: a question
+about trust in the operator, not a gap in the mechanism.
 
 ---
 
@@ -717,8 +726,7 @@ duration of the transaction. No withdraw, sweep, or donor-refund function would 
 
 - No storage providers, bonds, stakes, challenges, slashing, custody proofs, or health signals.
 - No SNARKs, circuits, provers, verifying keys, or verifier gateways of any kind.
-- No paymaster, carrier marketplace, or reimbursement logic beyond the donation pot if it is
-  adopted.
+- No paymaster, carrier marketplace, donation pot, or reimbursement logic.
 - No Merkle tree over 31-byte chunks. KZG openings already prove chunk membership.
 - No generic dataset abstraction. Pathoplexus only.
 - No upgradeable contract, admin role, or pause.

@@ -62,7 +62,6 @@ class UploadConfig:
 class IpfsConfig:
     endpoints: list[str]          # Kubo RPC API URLs that receive every blob object and snapshot
     spec_path: Path               # the container spec to include in the snapshot
-    required: bool                # refuse to publish when no endpoint accepts the snapshot
 
 
 @dataclass
@@ -103,6 +102,8 @@ ARCHIVE_URLS = {
 # on the command line: for each chain, every source that needs neither a key nor a node of
 # the reader's own, roughly fastest first. Every byte from any of them is checked against the
 # contract, so this list is a convenience and nothing in it is trusted. Surveyed 2026-10-13.
+# Asked again on 2026-12-01 for a mainnet blob two months old: Pinax, Blockscout and Blobscan
+# returned it, and the Greenfield Blob Hub answered HTTP 503 to every request.
 PUBLIC_SOURCES: dict[int, list[dict]] = {
     1: [
         {"type": "beacon", "endpoints": ["https://ethereum-beacon-api.publicnode.com"]},  # the last 18 days only
@@ -119,10 +120,14 @@ PUBLIC_SOURCES: dict[int, list[dict]] = {
     ],
 }
 
-# A public Ethereum RPC per chain, shown as the example wherever the recovery command is
-# written out. The command has no default of its own: the RPC is the one input a recovery's
-# result depends on, so the reader names it and can see whom they are trusting.
-PUBLIC_RPC_EXAMPLE = {1: "https://ethereum.publicnode.com", 11155111: "https://ethereum-sepolia-rpc.publicnode.com"}
+# What stands where the RPC goes wherever the recovery command is written out. The command
+# has no default of its own: the RPC is the one input a recovery's result depends on, so the
+# reader names it and can see whom they are trusting. No real endpoint is shown as an
+# example either. A recovery reads the contract's event logs back to the block it was
+# deployed in, and the keyless public endpoints tried on 2026-12-02 refused logs more than a
+# few days old, so a command naming one failed for whoever pasted it. The placeholder is not
+# a name that resolves: pasted unchanged, it is refused at once as an RPC that cannot be used.
+RPC_PLACEHOLDER = "https://your-ethereum-rpc"
 
 
 def source_from_flag(text: str) -> dict:
@@ -159,12 +164,14 @@ def _archive_url(s: dict, chain_id: int | None) -> str:
     return url
 
 
-# The keys the [backend] and [upload] tables take. Anything else is refused rather than
-# ignored: these two decide what is published, and a misspelt or misplaced key (the minimum
-# age written under [upload], say) would silently leave its default in force and send out
-# entries that can never be taken back.
+# The keys the [backend], [upload] and [ipfs] tables take. Anything else is refused rather
+# than ignored: the first two decide what is published, and a misspelt or misplaced key (the
+# minimum age written under [upload], say) would silently leave its default in force and send
+# out entries that can never be taken back. A misspelt `endpoints` under [ipfs] would leave
+# the pinning off while its author believed copies were being kept.
 TABLE_KEYS = {
     "backend": {"url", "min_age_days"},
+    "ipfs": {"endpoints", "spec_path"},
     "upload": {"data_dir", "tooling_paths", "max_blob_fee_gwei", "max_priority_fee_gwei", "finality_timeout_seconds", "inclusion_timeout_blocks", "escalation_attempts", "max_in_flight", "max_blobs_per_transaction"},
 }
 
@@ -283,13 +290,17 @@ def load(path: str | Path) -> Config:
         ipfs = None
         if "ipfs" in raw:
             i = raw["ipfs"]
+            if "required" in i:
+                # IPFS is only ever optional, so a publish never waits on it. The key that
+                # once made it a condition is refused rather than ignored: a config that
+                # still says `required = true` must not go on publishing where its author
+                # expected a refusal.
+                raise ConfigError("ipfs.required is no longer configured: IPFS is always optional and a publish never waits on it; remove the key")
+            check_table_keys("ipfs", i)
             ipfs = IpfsConfig(
                 endpoints=list(i.get("endpoints", [])),
                 spec_path=(path.parent / i.get("spec_path", "spec/container-spec.md")),
-                required=bool(i.get("required", False)),
             )
-            if ipfs.required and not ipfs.endpoints:
-                raise ConfigError("[ipfs] required = true needs at least one endpoint")
         r = raw.get("recover", {})
         recover = RecoverSettings(
             data_dir=Path(r.get("data_dir", "recovery-data")),

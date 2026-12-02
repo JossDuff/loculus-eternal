@@ -7,7 +7,7 @@ import pytest
 
 from loculus_eternal import cli
 from loculus_eternal import config as configuration
-from loculus_eternal.config import PUBLIC_RPC_EXAMPLE, PUBLIC_SOURCES, build_sources, recovery_sources, source_from_flag
+from loculus_eternal.config import PUBLIC_SOURCES, RPC_PLACEHOLDER, build_sources, recovery_sources, source_from_flag
 
 ADDRESS = "0x7b19365a0e811901Cb53aaA8bfaA82854c46914D"
 
@@ -44,9 +44,8 @@ def test_R17_the_built_in_public_archives_are_usable_sources_for_their_chain(cha
     sources = build_sources(PUBLIC_SOURCES[chain_id], configuration.KNOWN_GENESIS[chain_id], configuration.SECONDS_PER_SLOT, chain_id)
     names = [s.name for s in sources]
     assert len(sources) == len(PUBLIC_SOURCES[chain_id]) >= 4 and len(set(names)) == len(names)
-    # None of them needs a node of the reader's own, and each chain has an example RPC to show.
+    # None of them needs a node of the reader's own.
     assert not any(n.startswith(("ipfs", "local")) for n in names) and all("https://" in n for n in names)
-    assert PUBLIC_RPC_EXAMPLE[chain_id].startswith("https://")
 
 
 @pytest.mark.parametrize(
@@ -86,16 +85,20 @@ def test_H8_the_health_page_writes_out_the_recovery_command_for_its_dataset(tmp_
     # One command to a line: fetch the tool, step into it, recover.
     clone, enter, command = load("chain_id = 11155111\ndeployment_block = 11903469\n")
     assert clone == f"git clone {REPOSITORY}" and enter == "cd loculus-eternal"
-    assert command == f"uv run loculus-eternal recover {ADDRESS} --rpc {PUBLIC_RPC_EXAMPLE[11155111]} --from-block 11903469"
-    # The operator's own RPC, which may carry a key, never appears; a public one for the chain does.
+    assert command == f"uv run loculus-eternal recover {ADDRESS} --rpc {RPC_PLACEHOLDER} --from-block 11903469"
+    # The operator's own RPC, which may carry a key, never appears.
     assert "SECRET-KEY" not in command and "rpc.example" not in command
-    assert load("chain_id = 1\n")[-1] == f"uv run loculus-eternal recover {ADDRESS} --rpc {PUBLIC_RPC_EXAMPLE[1]}", "no starting block is claimed when none is configured"
-    # A chain with no public example gets a placeholder the reader must fill in.
-    assert load("chain_id = 31337\nbeacon_genesis_time = 0\n")[-1].endswith("--rpc https://your-ethereum-rpc")
+    assert load("chain_id = 1\n")[-1] == f"uv run loculus-eternal recover {ADDRESS} --rpc {RPC_PLACEHOLDER}", "no starting block is claimed when none is configured"
+    # No chain gets a real endpoint as its example: the keyless public ones do not serve the
+    # old event logs a recovery reads, so the reader is shown a placeholder to fill in, and
+    # one that is not a host name anyone could answer on.
+    assert load("chain_id = 31337\nbeacon_genesis_time = 0\n")[-1].endswith(f"--rpc {RPC_PLACEHOLDER}")
+    assert RPC_PLACEHOLDER == "https://your-ethereum-rpc" and "." not in RPC_PLACEHOLDER
     page = (Path(cli.__file__).parent / "health_page.html").read_text()
     assert 'id="recover-command"' in page and 'id="copy-recover"' in page
     assert "&amp;&amp;" not in page.split('id="recover-command"')[1].split("</pre>")[0], "no two commands share a line"
-    assert "Run the above to recover the latest dataset locally, directly from Ethereum." in page and "feel free to swap in a more reliable one" in page
+    assert "Run the above to recover the latest dataset locally, directly from Ethereum." in page and "Put your own Ethereum RPC endpoint in place of the one shown" in page
+    assert "public example" not in page, "the page no longer presents the RPC as a working public endpoint"
     # The command has a section of its own, below the blob check and above the general examples.
     assert page.index("<h2>Blob check</h2>") < page.index("<h2>Recover</h2>") < page.index('id="recover-command"') < page.index("<footer>")
     assert page.index("<footer>") < page.index("Backup and recover your Loculus database to Ethereum!")

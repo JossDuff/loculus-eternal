@@ -1,10 +1,10 @@
 """Building and publishing the IPFS snapshot and blob objects for a batch.
 
 The snapshot is built from the stream as it will stand after the batch, before anything is
-sent, because the batch-end transaction carries the pointer to it. IPFS is a hedge, not a
-requirement: if no endpoint accepts the snapshot the batch still publishes with the previous
-pointer carried forward, and the report says so, unless the configuration marks IPFS as
-required.
+sent, because the batch-end transaction carries the pointer to it. IPFS is a hedge and
+never a requirement: if no endpoint accepts the snapshot the batch still publishes with the
+previous pointer carried forward, and the report says so. An endpoint may be added at any
+time; the first batch published after that brings it every earlier blob object as well.
 """
 
 from __future__ import annotations
@@ -74,8 +74,9 @@ def build_and_publish(cfg: IpfsConfig, *, chain_id: int, contract: str, store: B
         if any(b is None and i not in dead for i, b in enumerate(existing_blobs)):
             raise IpfsError("a blob every reader needs is not in the store; the snapshot cannot be built")
         # Every blob object a reader needs must be on the endpoint: the new batch's, and any
-        # earlier one the endpoint no longer pins (blob 0 after an abandoned first attempt,
-        # or a node that was wiped). Dead blobs are left out.
+        # earlier one the endpoint does not pin (an endpoint added after those batches were
+        # published, blob 0 after an abandoned first attempt, or a node that was wiped).
+        # Dead blobs are left out.
         needed_existing = [i for i, b in enumerate(existing_blobs) if b is not None and i not in dead]
         # Versioned hashes: the chain's list has them for published blobs; only the new
         # batch's blobs need the KZG computation.
@@ -114,7 +115,7 @@ def build_and_publish(cfg: IpfsConfig, *, chain_id: int, contract: str, store: B
                 pinned = client.pinned_cids()
                 lost = [i for i in needed_existing if cids[i] not in pinned]
                 if lost:
-                    log(f"snapshot: {url} no longer pins {len(lost)} earlier blob object(s) readers need; adding them again")
+                    log(f"snapshot: {url} does not pin {len(lost)} earlier blob object(s) readers need; adding them")
                     publish_blobs(client, (existing_blobs[i] for i in lost))
                 publish_blobs(client, batch.blobs)
                 entry["blobs"] = len(batch.blobs)
@@ -125,10 +126,7 @@ def build_and_publish(cfg: IpfsConfig, *, chain_id: int, contract: str, store: B
     if result.snapshot_cid is not None:
         log(f"snapshot {result.snapshot_cid} added to {sum(1 for e in result.endpoints if e.get('snapshot') == 'ok')} endpoint(s)")
     elif cfg.endpoints:
-        msg = "no IPFS endpoint accepted the snapshot"
-        if cfg.required:
-            raise IpfsError(msg + " and [ipfs].required is set")
-        log(msg + "; publishing with the previous pointer carried forward")
+        log("no IPFS endpoint accepted the snapshot; publishing with the previous pointer carried forward")
     return result
 
 

@@ -24,10 +24,11 @@ contract LoculusEternal {
     /// keccak256(head ‖ versionedHash) for each blob appended.
     bytes32 public head;
 
-    /// @notice The publisher's claim of where the current IPFS snapshot lives: the snapshot's
-    /// CID, as a reader would paste it into a gateway. Stored whole so that nothing but this
-    /// contract is needed to find the snapshot. Empty until the first batch is committed.
-    /// Never interpreted by the contract.
+    /// @notice The publisher's claim of where an IPFS snapshot of the dataset lives: the
+    /// snapshot's CID, as a reader would paste it into a gateway. Stored whole so that nothing
+    /// but this contract is needed to find the snapshot. Empty until a batch end stores one;
+    /// IPFS is optional for the publisher, so it may stay empty or name an earlier batch's
+    /// snapshot. Never interpreted by the contract.
     string public appPointer;
 
     /// @notice A write-once breadcrumb to a replacement deployment, if one is ever needed.

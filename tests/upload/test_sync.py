@@ -302,13 +302,35 @@ beacon_genesis_time = 0
         configuration.load(cfg)
 
 
-def test_U23_the_shipped_example_config_uses_only_known_keys(monkeypatch):
+@pytest.mark.parametrize("name, chain_id", [("sepolia.example.toml", 11155111), ("mainnet.example.toml", 1)])
+def test_U23_every_shipped_example_config_uses_only_known_keys(monkeypatch, name, chain_id):
     from loculus_eternal import config as configuration
 
-    monkeypatch.setenv("RPC_API", "http://127.0.0.1:1")
-    example = Path(__file__).resolve().parents[2] / "config" / "sepolia.example.toml"
-    # The example is the template for the real deployment, so it carries the delay.
-    assert configuration.load(example).backend.min_age_days == 90
+    monkeypatch.setenv("RPC_URL", "http://127.0.0.1:1")
+    loaded = configuration.load(Path(__file__).resolve().parents[2] / "config" / name)
+    assert loaded.chain.chain_id == chain_id
+    # The examples are the templates for the real deployments, so each carries the delay.
+    assert loaded.backend.min_age_days == 90
+
+
+@pytest.mark.parametrize("name", ["sepolia.example.toml", "mainnet.example.toml"])
+def test_U11_the_shipped_tooling_paths_are_enough_to_rebuild_and_run_the_package(monkeypatch, name):
+    """The tooling published into the stream is what a reader with only the contract address
+    rebuilds the recovery command from, so the list a maintainer copies must leave nothing
+    out: it once took only the Python files, without the KZG setup the package cannot verify
+    a blob without, or the README its build metadata names."""
+    from loculus_eternal import config as configuration
+
+    monkeypatch.setenv("RPC_URL", "http://127.0.0.1:1")
+    root = Path(__file__).resolve().parents[2]
+    patterns = configuration.load(root / "config" / name).upload.tooling_paths
+    # Every pattern still names something, so a file that is moved cannot drop out unnoticed.
+    assert all(any(root.glob(pattern)) for pattern in patterns)
+    published = {p.relative_to(root).as_posix() for pattern in patterns for p in root.glob(pattern) if p.is_file()}
+    package = {p.relative_to(root).as_posix() for p in (root / "src" / "loculus_eternal").rglob("*") if p.is_file() and "__pycache__" not in p.parts}
+    assert package <= published, f"package files left out of the tooling: {sorted(package - published)}"
+    assert {"pyproject.toml", "uv.lock", "README.md"} <= published, "what a build of the package reads besides its sources"
+    assert {"spec/container-spec.md", "spec/contract.md", "spec/ipfs-profile.md"} <= published
 
 
 @pytest.mark.parametrize("name", ["PP_1.2", "PP_1.01", "PP_2.1", "PP_1", ""])

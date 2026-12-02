@@ -1,0 +1,84 @@
+# Example Loculus Eternal configuration for Ethereum mainnet. Copy to loculus-eternal.toml in the
+# repository checkout (tooling_paths is relative to this file) and fill in the two lines marked
+# CHANGE. The publisher private key is never in this file: export LOCULUS_ETERNAL_PUBLISHER_PRIVATE_KEY.
+
+[chain]
+# The endpoint must serve the contract's event logs back to its deployment and take a blob
+# transaction of about 1.7 MB. Of the keyless public endpoints tried on 2026-12-01 most did
+# neither, so use one that comes with a key; the free tiers are enough.
+rpc_url = "${RPC_URL}"                                  # ${NAME} is read from the environment: export the whole URL, with its key, so no key lives in this file
+contract = "0x0000000000000000000000000000000000000000" # CHANGE: after deployment
+chain_id = 1
+max_requests_per_second = 5                             # hosted endpoints meter requests; spaced and retried
+deployment_block = 0                                    # CHANGE: the block the contract was deployed in
+
+[backend]
+url = "https://backend.pathoplexus.org"
+min_age_days = 90                       # publish an entry only once that version was submitted this many days ago; left out or 0, no delay
+
+[upload]
+data_dir = "upload-data-mainnet"        # one directory per contract: the copy of the published stream kept in it belongs to that contract alone
+tooling_paths = [                       # everything a reader needs to rebuild and run the tooling from the stream alone
+    "README.md",
+    "spec/container-spec.md",
+    "spec/contract.md",
+    "spec/ipfs-profile.md",
+    "src/loculus_eternal/**/*.py",
+    "src/loculus_eternal/kzg_trusted_setup.txt",
+    "src/loculus_eternal/health_page.html",
+    "pyproject.toml",
+    "uv.lock",
+]
+max_blob_fee_gwei = 5 # refuse to publish while blob space costs more than this; nothing about a backup is urgent
+max_priority_fee_gwei = 1
+inclusion_timeout_blocks = 6
+escalation_attempts = 8
+max_in_flight = 8 # transactions sent before the first is included
+max_blobs_per_transaction = 6 # the protocol's cap since Fusaka; re-check at each fork
+finality_timeout_seconds = 1800
+
+# IPFS is optional, and a publish never depends on it. To also pin every blob and a snapshot
+# of the dataset on Kubo nodes you run, uncomment this table and name their RPC endpoints,
+# now or at any later time: the first batch published after that brings them every earlier blob too.
+# [ipfs]
+# endpoints = ["http://127.0.0.1:5001"]
+# spec_path = "spec/container-spec.md"
+
+[recover]
+data_dir = "recovery-data-mainnet"
+out_dir = "recovered-mainnet"
+manifest_sources = ["logs"]
+
+# Sources are tried in order for reading the published stream back. Every byte is verified,
+# so order is about speed and cost, not trust. The more independent operators, the better:
+# the data is lost only if every one of them loses the same bytes. Each of the four below
+# answered on 2026-12-01; archives come and go, so review the list now and then.
+[[sources]]
+type = "beacon"
+endpoints = [
+    "https://ethereum-beacon-api.publicnode.com",
+] # a plain beacon node: the last 18 days only
+
+[[sources]]
+type = "beacon"
+endpoints = [
+    "https://eth.blobs.pinax.network",
+] # Pinax: beacon-shaped archive with every blob since blobs began
+
+[[sources]]
+type = "blobscan"
+url = "https://api.blobscan.com" # Blobscan's archive, asked by versioned hash
+
+[[sources]]
+type = "blockscout"
+url = "https://eth.blockscout.com" # archives every blob; a blob's bytes appear a week or two after inclusion, and it answers slowly
+
+# [[sources]]
+# type = "blob-archiver"
+# url = "https://gnfd-blobhub.bnbchain.org" # BNB Greenfield Blob Hub: answered HTTP 503 to every request on 2026-12-01
+
+# [[sources]]
+# type = "ipfs"
+# endpoints = [
+#     "http://127.0.0.1:5001",
+# ] # optional: reads the snapshot the contract names, through a Kubo node; no CID is ever configured

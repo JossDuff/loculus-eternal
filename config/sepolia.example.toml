@@ -1,12 +1,12 @@
 # Example Loculus Eternal configuration for Sepolia test network. Copy to loculus-eternal.toml in the
 # repository checkout (tooling_paths and spec_path are relative to this file) and fill in the
-# four marked lines. The publisher private key is never in this file: export LOCULUS_ETERNAL_PUBLISHER_PRIVATE_KEY.
+# lines marked CHANGE. The publisher private key is never in this file: export LOCULUS_ETERNAL_PUBLISHER_PRIVATE_KEY.
 
 [chain]
-rpc_url = "https://sepolia.infura.io/v3/${RPC_API}"     # ${NAME} is read from the environment, so no key lives in this file
+rpc_url = "${RPC_URL}"                                  # ${NAME} is read from the environment: export the whole URL, with its key, so no key lives in this file
 contract = "0x0000000000000000000000000000000000000000" # CHANGE: after deployment
 chain_id = 11155111
-max_requests_per_second = 5                             # Infura's free tier meters requests; spaced and retried
+max_requests_per_second = 5                             # hosted endpoints meter requests; spaced and retried
 deployment_block = 0                                    # CHANGE: the block the contract was deployed in
 
 [backend]
@@ -15,11 +15,14 @@ min_age_days = 90                       # publish an entry only once that versio
 
 [upload]
 data_dir = "upload-data"
-tooling_paths = [
+tooling_paths = [                       # everything a reader needs to rebuild and run the tooling from the stream alone
+    "README.md",
     "spec/container-spec.md",
     "spec/contract.md",
     "spec/ipfs-profile.md",
     "src/loculus_eternal/**/*.py",
+    "src/loculus_eternal/kzg_trusted_setup.txt",
+    "src/loculus_eternal/health_page.html",
     "pyproject.toml",
     "uv.lock",
 ]
@@ -34,7 +37,6 @@ finality_timeout_seconds = 1800
 [ipfs]
 endpoints = ["http://127.0.0.1:5001"] # CHANGE: the team Kubo nodes
 spec_path = "spec/container-spec.md"
-required = false
 
 [recover]
 data_dir = "recovery-data"
