@@ -22,7 +22,7 @@ rpc_url = "${RPC_URL}"                                  # read from the environm
 contract = "0xcc6D640Ff1812cEE0178B11bA7B8019cbbDdAd3F" # the address the deployment prints
 chain_id = 1                                            # Ethereum mainnet; an RPC for any other network is refused
 max_requests_per_second = 5                             # hosted endpoints meter requests; spaced and retried
-deployment_block = 26545475                                    # the block the contract was deployed in
+deployment_block = 26545475                             # the block the contract was deployed in
 
 [backend]
 url = "https://backend.pathoplexus.org" # where the data is fetched from on a publish
@@ -57,8 +57,8 @@ finality_timeout_seconds = 1800
 # spec_path = "spec/container-spec.md"
 
 [recover]
-data_dir = "recovery-data-mainnet"
-out_dir = "recovered-mainnet"
+data_dir = "recovery-data-mainnet"      # Verified blobs and working state
+out_dir = "recovered-organisms-mainnet" # one .ndjson per organism, plus recovery-report.json
 manifest_sources = ["logs"]
 
 # Sources are tried in order for reading the published stream back. Every byte is verified,
